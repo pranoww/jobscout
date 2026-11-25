@@ -1,25 +1,42 @@
 "use client";
 
+import { Check, ChevronDown, Copy, ExternalLink, SearchCheck, Square } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { API_URL, type JobEvent, type JobStatus, type LogEvent, type PostEvent, type ProgressEvent, type SummaryEvent } from "@/lib/api";
-import { Badge, buttonClass, Card, cn, EmptyState, Spinner } from "../ui";
-
-const STATUS_LABEL: Record<JobStatus, string> = {
-  running: "Searching",
-  done: "Finished",
-  stopped: "Stopped",
-  error: "Failed",
-};
+import { Badge, Button, buttonClass, Card, cn, EmptyState, Notice, Segmented, Spinner } from "../ui";
 
 const STOP_REASON: Record<string, string> = {
-  "target reached": "Reached your target.",
+  "target reached": "Found all the contacts you asked for.",
   "stopped by you": "You stopped the search.",
-  "no working LinkedIn account left": "No LinkedIn account could stay logged in. Log in again on LinkedIn accounts.",
-  "no channel could be read": "None of your Telegram channels could be read. Check them on the Telegram tab.",
+  "no working LinkedIn account left": "No LinkedIn account could stay logged in. Log in again in Settings.",
+  "no channel could be read": "None of your Telegram channels could be read. Check them in Settings.",
 };
 
-export function LiveFeed({ events, status }: { events: JobEvent[]; status: JobStatus | null }) {
-  const [showSkipped, setShowSkipped] = useState(false);
+function reasonText(summary: SummaryEvent, telegram: boolean) {
+  const known = STOP_REASON[summary.stop_reason];
+  if (known) return known;
+  if (summary.stop_reason.startsWith("no more matching")) {
+    return telegram
+      ? "There are no more matching posts in your channels for these dates. A wider date range, more keywords or another channel may find more."
+      : "LinkedIn has no more matching posts for these hashtags and dates. A wider date range or more role hashtags may find more.";
+  }
+  if (summary.stop_reason.startsWith("safety limit")) return "Stopped after checking a lot of posts without reaching your target.";
+  return summary.stop_reason;
+}
+
+export function LiveFeed({
+  events,
+  status,
+  onStop,
+  stopping,
+}: {
+  events: JobEvent[];
+  status: JobStatus | null;
+  onStop: () => void;
+  stopping: boolean;
+}) {
+  const [view, setView] = useState<"saved" | "skipped">("saved");
 
   const { posts, logs, progress, summary, start } = useMemo(() => {
     const posts: PostEvent[] = [];
@@ -37,134 +54,140 @@ export function LiveFeed({ events, status }: { events: JobEvent[]; status: JobSt
     return { posts: posts.reverse(), logs, progress, summary, start };
   }, [events]);
 
-  const saved = posts.filter((p) => p.status === "saved").length;
-  const collected = summary?.collected ?? progress?.collected ?? posts.filter((p) => p.status === "saved" && p.counted !== false).length;
-  const skipped = posts.length - saved;
-  const scanned = summary?.scanned ?? progress?.scanned ?? 0;
-  const limit = (start?.limit as number | undefined) ?? progress?.limit ?? 0;
-  const visible = showSkipped ? posts : posts.filter((p) => p.status === "saved");
-  const range = start?.date_range as { label: string } | undefined;
-  const pct = limit ? Math.min(100, Math.round((collected / limit) * 100)) : 0;
-
   if (!status) {
     return (
-      <Card className="min-h-[480px]">
-        <EmptyState title="No search running">
-          Choose LinkedIn or Telegram, set your filters and how many contacts you want, then start. Each post appears
-          here as it&apos;s checked, with the reason it was saved or skipped.
+      <Card>
+        <EmptyState icon={SearchCheck} title="Your results will appear here">
+          Set up a search on the left and press Start. Every post with a recruiter&apos;s email or phone is shown here
+          the moment it&apos;s found, and added to your contacts.
         </EmptyState>
       </Card>
     );
   }
 
-  return (
-    <Card className="flex min-h-[480px] flex-col">
-      {/* header */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-5 py-3.5">
-        <div className="flex items-center gap-2.5">
-          {status === "running" ? (
-            <Spinner />
-          ) : (
-            <span className={cn("h-2 w-2 rounded-full", status === "done" ? "bg-brand-600" : status === "error" ? "bg-red-600" : "bg-zinc-400")} />
-          )}
-          <h2 className="text-[13px] font-semibold text-ink">{STATUS_LABEL[status]}</h2>
-          {range && <span className="text-xs text-zinc-500">Posted {range.label.replace(/-/g, " ")}</span>}
-        </div>
-        <label className="ml-auto flex cursor-pointer items-center gap-2 text-xs text-zinc-600">
-          <input type="checkbox" checked={showSkipped} onChange={(e) => setShowSkipped(e.target.checked)} className="h-3.5 w-3.5 accent-brand-700" />
-          Show skipped posts ({skipped})
-        </label>
-      </div>
+  const saved = posts.filter((p) => p.status === "saved");
+  const skipped = posts.filter((p) => p.status === "skipped");
+  const collected = summary?.collected ?? progress?.collected ?? saved.filter((p) => p.counted !== false).length;
+  const scanned = summary?.scanned ?? progress?.scanned ?? 0;
+  const limit = (start?.limit as number | undefined) ?? progress?.limit ?? 0;
+  const telegram = start?.source === "telegram";
+  const pct = limit ? Math.min(100, Math.round((collected / limit) * 100)) : 0;
+  const running = status === "running";
+  const visible = view === "saved" ? saved : skipped;
+  const lastLog = logs[logs.length - 1];
 
-      {/* progress */}
+  return (
+    <Card className="overflow-hidden">
+      {/* status + progress */}
       <div className="border-b border-line px-5 py-4">
-        <div className="flex items-baseline justify-between gap-4">
-          <div>
-            <span className="text-2xl font-semibold tabular-nums text-ink">{collected}</span>
-            {limit > 0 && <span className="text-sm tabular-nums text-zinc-500"> / {limit} contacts</span>}
-          </div>
-          <div className="flex gap-5 text-xs text-zinc-500">
-            <span><b className="font-medium tabular-nums text-zinc-800">{saved}</b> saved</span>
-            <span><b className="font-medium tabular-nums text-zinc-800">{scanned}</b> checked</span>
-            <span><b className="font-medium tabular-nums text-zinc-800">{skipped}</b> skipped</span>
-          </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {running ? <Spinner label="Searching" className="text-brand-700" /> : (
+            <span className={cn("h-2.5 w-2.5 rounded-full", status === "done" ? "bg-brand-600" : status === "error" ? "bg-red-600" : "bg-zinc-400")} aria-hidden />
+          )}
+          <h2 className="text-[15px] font-semibold text-ink" aria-live="polite">
+            {running
+              ? `Searching ${telegram ? "Telegram" : "LinkedIn"}`
+              : status === "done" ? "Search finished" : status === "stopped" ? "Search stopped" : "Search failed"}
+          </h2>
+          {running && (
+            <Button size="sm" variant="danger" className="ml-auto" onClick={onStop} disabled={stopping}>
+              {stopping ? <Spinner label="Stopping" /> : <Square className="h-3.5 w-3.5" aria-hidden />}
+              {stopping ? "Stopping" : "Stop"}
+            </Button>
+          )}
         </div>
+
+        <p className="mt-3 text-sm text-zinc-700">
+          <span className="text-2xl font-semibold tabular-nums text-ink">{collected}</span>
+          {limit > 0 && <span className="tabular-nums"> of {limit}</span>} new contacts found
+          <span className="text-zinc-600"> · {scanned} posts checked</span>
+        </p>
         {limit > 0 && (
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-100" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-zinc-100" role="progressbar" aria-label="Contacts found"
+            aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
             <div className="h-full rounded-full bg-brand-600 transition-[width] duration-500" style={{ width: `${pct}%` }} />
           </div>
         )}
+        {running && lastLog && <p className="mt-2 truncate text-[13px] text-zinc-600">{lastLog.message}</p>}
       </div>
 
-      {/* activity log */}
+      {summary && <SummaryBox summary={summary} telegram={telegram} />}
+
+      {logs.some((l) => l.type === "error" || l.level === "error" || l.level === "warning") && !running && (
+        <div className="border-b border-line px-5 py-3">
+          {logs.filter((l) => l.type === "error" || l.level === "error").slice(-1).map((l) => (
+            <Notice key={l.seq} tone="error">{l.message}</Notice>
+          ))}
+        </div>
+      )}
+
+      {/* list */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
+        <Segmented
+          label="Which posts to show"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "saved", label: <>Found <span className="ml-1.5 tabular-nums text-zinc-500">{saved.length}</span></> },
+            { value: "skipped", label: <>Skipped <span className="ml-1.5 tabular-nums text-zinc-500">{skipped.length}</span></> },
+          ]}
+        />
+      </div>
+      <div className="mt-3 max-h-[70vh] divide-y divide-line overflow-y-auto border-t border-line">
+        {visible.length === 0 && (
+          <p className="px-5 py-10 text-center text-sm text-zinc-600">
+            {view === "saved"
+              ? running ? "Checking posts. Contacts show up here as soon as they're found." : "No contacts were found in this search."
+              : "No posts skipped."}
+          </p>
+        )}
+        {visible.map((p) => (p.status === "saved" ? <SavedPost key={p.seq} p={p} /> : <SkippedPost key={p.seq} p={p} />))}
+      </div>
+
       {logs.length > 0 && (
-        <details className="group border-b border-line" open={status === "running"}>
-          <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-2 text-xs text-zinc-500 hover:text-ink">
-            <span>Activity</span>
-            <span className="truncate pl-4 text-zinc-400 group-open:hidden">{logs[logs.length - 1].message}</span>
+        <details className="group border-t border-line">
+          <summary className="flex h-11 list-none items-center justify-between px-5 text-[13px] font-medium text-zinc-600 hover:text-ink">
+            Activity log
+            <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
           </summary>
-          <div className="max-h-32 overflow-y-auto bg-zinc-50 px-5 py-2 font-mono text-[11px] leading-5">
-            {logs.slice(-40).map((l) => (
-              <div key={l.seq} className={cn(l.type === "error" || l.level === "error" ? "text-red-700" : l.level === "warning" ? "text-amber-700" : "text-zinc-500")}>
-                <span className="text-zinc-400">{new Date(l.ts * 1000).toLocaleTimeString()}</span>&nbsp; {l.message}
+          <div className="max-h-48 overflow-y-auto bg-zinc-50 px-5 py-2 font-mono text-xs leading-5">
+            {logs.slice(-60).map((l) => (
+              <div key={l.seq} className={cn(l.type === "error" || l.level === "error" ? "text-red-700" : l.level === "warning" ? "text-amber-800" : "text-zinc-600")}>
+                <span className="text-zinc-500">{new Date(l.ts * 1000).toLocaleTimeString()}</span>&nbsp; {l.message}
               </div>
             ))}
           </div>
         </details>
       )}
-
-      {summary && <SummaryBar summary={summary} telegram={start?.source === "telegram"} />}
-
-      {/* posts */}
-      <div className="flex-1 divide-y divide-line overflow-y-auto" style={{ maxHeight: "70vh" }}>
-        {visible.length === 0 && (
-          <p className="px-5 py-12 text-center text-sm text-zinc-500">
-            {status === "running"
-              ? "Checking posts. Saved contacts will appear here."
-              : skipped && !showSkipped
-                ? "No posts were saved. Turn on “Show skipped posts” to see why."
-                : "No posts to show."}
-          </p>
-        )}
-        {visible.map((p) => (p.status === "saved" ? <SavedPost key={p.seq} p={p} /> : <SkippedPost key={p.seq} p={p} />))}
-      </div>
     </Card>
   );
 }
 
-function SummaryBar({ summary, telegram }: { summary: SummaryEvent; telegram: boolean }) {
+function SummaryBox({ summary, telegram }: { summary: SummaryEvent; telegram: boolean }) {
   const reasons = Object.entries(summary.skipped).sort((a, b) => b[1] - a[1]);
   const reached = summary.stop_reason === "target reached";
-  const reason = STOP_REASON[summary.stop_reason] ??
-    (summary.stop_reason.startsWith("no more matching")
-      ? telegram
-        ? "No more matching posts in your channels for these dates. Try a wider date range, more keywords or another channel."
-        : "LinkedIn has no more matching posts for these hashtags and dates. Try a wider date range or more role hashtags."
-      : summary.stop_reason);
   return (
-    <div className={cn("space-y-2 border-b border-line px-5 py-3 text-[13px]", reached ? "bg-brand-50/60" : "bg-amber-50/50")}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="text-zinc-700">
-          <span className="font-medium text-ink">Run #{summary.run_id} finished.</span> {reason}
-        </p>
-        {summary.saved > 0 && (
-          <a href={`${API_URL}/api/contacts.xlsx?run_id=${summary.run_id}`} className={cn(buttonClass("secondary", "sm"), "shrink-0")}>
-            Export Excel
+    <div className="space-y-3 border-b border-line px-5 py-4">
+      <Notice tone={reached ? "success" : "info"}>{reasonText(summary, telegram)}</Notice>
+      {summary.failed_accounts.length > 0 && (
+        <Notice tone="warning">
+          {telegram ? "Couldn't read: " : "These accounts need to log in again (Settings): "}
+          {summary.failed_accounts.join(", ")}
+        </Notice>
+      )}
+      {summary.saved > 0 && (
+        <div className="flex flex-wrap gap-2">
+          <a href={`${API_URL}/api/contacts.xlsx?run_id=${summary.run_id}`} className={buttonClass("secondary", "sm")}>
+            Download these contacts (Excel)
           </a>
-        )}
-      </div>
-      {reasons.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {reasons.map(([r, n]) => (
-            <Badge key={r} dot={false}>{r} · {n}</Badge>
-          ))}
+          <Link href="/contacts" className={buttonClass("ghost", "sm")}>Open Contacts</Link>
         </div>
       )}
-      {summary.failed_accounts.length > 0 && (
-        <p className="text-amber-800">
-          {telegram ? "Couldn't read: " : "Log in again: "}
-          {summary.failed_accounts.join(", ")}
-        </p>
+      {reasons.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-zinc-600">
+          <span>Skipped because:</span>
+          {reasons.map(([r, n]) => <Badge key={r} dot={false}>{r} ({n})</Badge>)}
+        </div>
       )}
     </div>
   );
@@ -176,61 +199,67 @@ function SavedPost({ p }: { p: PostEvent }) {
     <article className="feed-in px-5 py-4">
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         {p.author_url ? (
-          <a href={p.author_url} target="_blank" rel="noreferrer" className="text-sm font-medium text-ink underline-offset-4 hover:underline">
-            {p.author || "Unknown"}
+          <a href={p.author_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[15px] font-medium text-ink hover:underline">
+            {p.author || "Unknown poster"} <ExternalLink className="h-3.5 w-3.5 text-zinc-500" aria-label="(opens in a new tab)" />
           </a>
         ) : (
-          <span className="text-sm font-medium text-ink">{p.author || "Unknown"}</span>
+          <span className="text-[15px] font-medium text-ink">{p.author || "Unknown poster"}</span>
         )}
-        {p.posted && <span className="text-xs text-zinc-500">{p.posted.split("•")[0].trim()} ago</span>}
+        {p.posted && <span className="text-[13px] text-zinc-600">{p.posted.split("•")[0].trim()} ago</span>}
         {p.counted === false ? (
-          <span title={p.note ?? undefined}><Badge>Saved, not counted</Badge></span>
+          <span title={p.note ?? undefined}><Badge>Already in your contacts</Badge></span>
         ) : (
           <Badge tone="green">New contact</Badge>
         )}
       </div>
-      {p.hiring_for && <p className="mt-1 text-sm text-zinc-700">{p.hiring_for}</p>}
-      <dl className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px]">
+      {p.hiring_for && <p className="mt-1 text-sm text-zinc-800">{p.hiring_for}</p>}
+      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
         {p.contact_name && <Field label="Contact" value={p.contact_name} />}
-        {(p.emails ?? []).map((e) => <Field key={e} label="Email" value={e} mono copy />)}
-        {(p.phones ?? []).map((ph) => <Field key={ph} label="Phone" value={ph} mono copy />)}
+        {(p.emails ?? []).map((e) => <Field key={e} label="Email" value={e} copy />)}
+        {(p.phones ?? []).map((ph) => <Field key={ph} label="Phone" value={ph} copy />)}
       </dl>
-      <button onClick={() => setOpen(!open)} className="mt-2 text-xs font-medium text-zinc-500 hover:text-ink">
-        {open ? "Hide post" : "Read post"}
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+        className="mt-2 inline-flex h-8 items-center gap-1 text-[13px] font-medium text-zinc-600 hover:text-ink">
+        {open ? "Hide the post" : "Read the post"}
+        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
-      {open && <p className="mt-2 whitespace-pre-line rounded-md bg-zinc-50 p-3 text-xs leading-5 text-zinc-700">{p.text}</p>}
+      {open && <p className="wrap-anywhere mt-1 whitespace-pre-line rounded-md bg-zinc-50 p-3 text-[13px] leading-6 text-zinc-800">{p.text}</p>}
     </article>
   );
 }
 
 function SkippedPost({ p }: { p: PostEvent }) {
   return (
-    <div className="feed-in flex items-center gap-3 px-5 py-2.5 text-xs">
-      <span className="w-40 shrink-0 truncate text-zinc-600">{p.author || "Unknown"}</span>
-      <span className="hidden min-w-0 flex-1 truncate text-zinc-400 sm:block">{p.text.replace(/\s+/g, " ").slice(0, 100)}</span>
-      <span className="ml-auto shrink-0"><Badge dot={false}>{p.reason}</Badge></span>
+    <div className="feed-in flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-[13px]">
+      <span className="min-w-0 flex-1 basis-48">
+        <span className="font-medium text-zinc-800">{p.author || "Unknown poster"}</span>
+        <span className="block truncate text-zinc-600">{p.text.replace(/\s+/g, " ").slice(0, 120)}</span>
+      </span>
+      <Badge dot={false}>{p.reason}</Badge>
     </div>
   );
 }
 
-function Field({ label, value, copy, mono }: { label: string; value: string; copy?: boolean; mono?: boolean }) {
+function Field({ label, value, copy }: { label: string; value: string; copy?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="inline-flex items-baseline gap-2">
-      <dt className="text-xs text-zinc-500">{label}</dt>
-      <dd className={cn("text-zinc-900", mono && "font-mono text-[12.5px]")}>{value}</dd>
+    <div className="flex min-w-0 items-center gap-2">
+      <dt className="text-[13px] text-zinc-600">{label}</dt>
+      <dd className="wrap-anywhere font-medium text-ink">{value}</dd>
       {copy && (
         <button
-          onClick={() => {
+          type="button"
+          onClick={() =>
             navigator.clipboard?.writeText(value).then(() => {
               setCopied(true);
-              setTimeout(() => setCopied(false), 1200);
-            });
-          }}
-          className="text-xs text-brand-700 hover:underline"
-          aria-label={`Copy ${label.toLowerCase()}`}
+              setTimeout(() => setCopied(false), 1500);
+            })
+          }
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-ink"
+          aria-label={copied ? `${label} copied` : `Copy ${label.toLowerCase()}`}
+          title={copied ? "Copied" : "Copy"}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? <Check className="h-4 w-4 text-brand-700" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
         </button>
       )}
     </div>

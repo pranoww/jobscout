@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus, X } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 import { cn } from "../ui";
 
@@ -13,21 +14,23 @@ function normalise(raw: string, mode: "hashtag" | "keyword"): string[] {
 }
 
 export function TagInput({
+  id,
   value,
   onChange,
   disabled,
   suggestions = [],
-  placeholder = "#pythonhiring, #pythondeveloper",
+  placeholder,
   mode = "hashtag",
-  ariaLabel,
+  describedBy,
 }: {
+  id: string;
   value: string[];
   onChange: (tags: string[]) => void;
   disabled?: boolean;
   suggestions?: string[];
-  placeholder?: string;
+  placeholder: string;
   mode?: "hashtag" | "keyword";
-  ariaLabel?: string;
+  describedBy?: string;
 }) {
   const [draft, setDraft] = useState("");
 
@@ -53,27 +56,28 @@ export function TagInput({
     <div>
       <div
         className={cn(
-          "flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1.5 transition-colors hover:border-zinc-300",
-          "focus-within:border-brand-500 focus-within:ring-3 focus-within:ring-brand-100",
+          "flex min-h-10 flex-wrap items-center gap-1.5 rounded-md border border-zinc-300 bg-surface px-2 py-1.5 transition-colors hover:border-zinc-400",
+          "focus-within:border-brand-600 focus-within:ring-3 focus-within:ring-brand-100",
           disabled && "bg-zinc-50",
         )}
       >
         {value.map((tag) => (
-          <span key={tag} className="inline-flex items-center gap-1 rounded bg-zinc-100 py-0.5 pl-2 pr-1 font-mono text-xs text-zinc-800 ring-1 ring-inset ring-line">
+          <span key={tag} className="inline-flex h-7 items-center gap-1 rounded bg-zinc-100 pl-2.5 pr-1 text-[13px] text-zinc-800 ring-1 ring-inset ring-zinc-200">
             {tag}
             {!disabled && (
               <button
                 type="button"
                 aria-label={`Remove ${tag}`}
                 onClick={() => onChange(value.filter((t) => t !== tag))}
-                className="grid h-4 w-4 place-items-center rounded text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+                className="grid h-6 w-6 place-items-center rounded text-zinc-500 hover:bg-zinc-200 hover:text-ink"
               >
-                ×
+                <X className="h-3.5 w-3.5" aria-hidden />
               </button>
             )}
           </span>
         ))}
         <input
+          id={id}
           value={draft}
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
@@ -83,21 +87,25 @@ export function TagInput({
             e.preventDefault();
             add(e.clipboardData.getData("text"));
           }}
-          placeholder={value.length ? "" : placeholder}
-          aria-label={ariaLabel}
-          className="min-w-24 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-zinc-400"
+          placeholder={value.length ? "Add another" : placeholder}
+          aria-describedby={describedBy}
+          enterKeyHint="done"
+          className="h-7 min-w-28 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-zinc-400"
         />
       </div>
       {!disabled && unused.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="mr-0.5 text-[13px] text-zinc-600">Try:</span>
           {unused.map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => add(s)}
-              className="rounded border border-dashed border-zinc-300 px-2 py-0.5 font-mono text-xs text-zinc-500 hover:border-brand-500 hover:text-brand-700"
+              aria-label={`Add ${s}`}
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-dashed border-zinc-300 px-2.5 text-[13px] text-zinc-700 hover:border-brand-600 hover:text-brand-800"
             >
-              + {s}
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              {s}
             </button>
           ))}
         </div>
