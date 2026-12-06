@@ -19,7 +19,7 @@ recruiter from your own Gmail.
 
 ![Scrape page: live search of Telegram job channels](docs/screenshots/scrape.png)
 
-**New here?** Watch the [30-second overview](docs/media/jobscout-launch.mp4) the
+**New here?** Watch the [30-second overview](docs/media/jobscout-launch.mp4), the
 [2-minute setup video](docs/media/jobscout-setup.mp4) or the [full walkthrough](docs/media/jobscout-walkthrough.mp4), then follow
 **[Getting started](docs/GETTING_STARTED.md)**: a click-by-click path if you don't code, and a one-screen quick
 start if you do.
