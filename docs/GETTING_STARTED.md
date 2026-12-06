@@ -6,7 +6,8 @@ those contacts for you, and helps you email each recruiter from your own Gmail.
 It runs **on your own computer**: there is no website to sign up on. This guide gets you from nothing to your first
 list of recruiter contacts.
 
-**Watch first (about 5 minutes):** [setup and walkthrough video](media/jobscout-walkthrough.mp4) ·
+**Watch first:** [how to set it up and run it](media/jobscout-setup.mp4) (2 minutes) ·
+[full walkthrough: setup, searching and emails](media/jobscout-walkthrough.mp4) (5 minutes) ·
 [30-second overview](media/jobscout-launch.mp4)
 
 Pick your path:

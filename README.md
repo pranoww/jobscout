@@ -19,8 +19,8 @@ recruiter from your own Gmail.
 
 ![Scrape page: live search of Telegram job channels](docs/screenshots/scrape.png)
 
-**New here?** Watch the [30-second overview](docs/media/jobscout-launch.mp4) or the
-[5-minute setup and walkthrough](docs/media/jobscout-walkthrough.mp4), then follow
+**New here?** Watch the [30-second overview](docs/media/jobscout-launch.mp4) the
+[2-minute setup video](docs/media/jobscout-setup.mp4) or the [full walkthrough](docs/media/jobscout-walkthrough.mp4), then follow
 **[Getting started](docs/GETTING_STARTED.md)**: a click-by-click path if you don't code, and a one-screen quick
 start if you do.
 
@@ -98,7 +98,7 @@ flowchart LR
 ## Getting started
 
 Not comfortable with terminals? Follow the [step-by-step guide](docs/GETTING_STARTED.md) instead, which explains
-every click, or watch the [setup walkthrough video](docs/media/jobscout-walkthrough.mp4).
+every click, or watch the [2-minute setup video](docs/media/jobscout-setup.mp4).
 
 ### Prerequisites
 
